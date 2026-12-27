@@ -1,0 +1,63 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+
+/* Arah desain "tiket order": kertas, tinta, magenta proses, stabilo kuning.
+   Skala indigo & slate bawaan dipetakan ulang agar semua halaman ikut berubah. */
+@theme {
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-paper: #f2f2ec;
+  --color-ink: #16171d;
+  --color-stabilo: #ffdd33;
+  --color-cyan-ink: #0093c4;
+
+  --color-indigo-50: #fdf0f5;
+  --color-indigo-100: #fadce8;
+  --color-indigo-200: #f2b5cd;
+  --color-indigo-300: #e57ca7;
+  --color-indigo-400: #d64c86;
+  --color-indigo-500: #c9246b;
+  --color-indigo-600: #b4155a;
+  --color-indigo-700: #96104a;
+  --color-indigo-800: #7a0f3d;
+  --color-indigo-900: #5f0d31;
+  --color-indigo-950: #3b061d;
+
+  --color-slate-50: #f7f7f2;
+  --color-slate-100: #ecece5;
+  --color-slate-200: #d5d5cb;
+  --color-slate-300: #b4b4aa;
+  --color-slate-400: #6f7078;
+  --color-slate-500: #5c5d66;
+  --color-slate-600: #474852;
+  --color-slate-700: #33343d;
+  --color-slate-800: #23242c;
+  --color-slate-900: #16171d;
+
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+}
+
+@layer base {
+  body { background: var(--color-paper); color: var(--color-ink); }
+  h1, h2, .display { font-stretch: 78%; letter-spacing: -0.005em; text-wrap: balance; }
+  h1 { line-height: 1.05; }
+  button, select,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) { min-height: 2.75rem; }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea { background: #fff; }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--color-indigo-600); }
+  button:not(:disabled) { cursor: pointer; }
+  dd, td, .tabular { font-variant-numeric: tabular-nums; }
+}
+
+@layer components {
+  /* Tiket: garis atas tinta tebal + garis sobek */
+  .ticket { background: #fff; border: 1px solid var(--color-slate-200); border-top: 4px solid var(--color-ink); }
+  .tear { border-top: 2px dashed var(--color-slate-300); }
+}
+
+/* Di luar layer: menang atas utility focus:outline-none */
+:focus-visible { outline: 3px solid var(--color-cyan-ink); outline-offset: 2px; }
