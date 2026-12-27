@@ -1,8 +1,11 @@
 # Dependencies
 node_modules/
 
-# Build outputs
+# Build outputs (frontend only; backend/dist/ di-commit per D-002)
+frontend/dist/
 dist/
+!backend/dist/
+!backend/dist/**
 
 # Environment variables
 .env

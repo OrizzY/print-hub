@@ -1,0 +1,11 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.paymentRouter = void 0;
+const express_1 = require("express");
+const enums_1 = require("../constants/enums");
+const payment_controller_1 = require("../controllers/payment.controller");
+const auth_1 = require("../middlewares/auth");
+const asyncHandler_1 = require("../utils/asyncHandler");
+exports.paymentRouter = (0, express_1.Router)();
+exports.paymentRouter.post('/payments', auth_1.authenticate, (0, auth_1.authorize)(enums_1.UserRole.customer), (0, asyncHandler_1.asyncHandler)(payment_controller_1.initiatePayment));
+exports.paymentRouter.post('/payments/webhook', (0, asyncHandler_1.asyncHandler)(payment_controller_1.handlePaymentWebhook));

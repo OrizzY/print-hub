@@ -1,0 +1,16 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.merchantOrderRouter = void 0;
+const express_1 = require("express");
+const enums_1 = require("../constants/enums");
+const merchantOrder_controller_1 = require("../controllers/merchantOrder.controller");
+const auth_1 = require("../middlewares/auth");
+const asyncHandler_1 = require("../utils/asyncHandler");
+exports.merchantOrderRouter = (0, express_1.Router)();
+exports.merchantOrderRouter.use('/merchant/orders', auth_1.authenticate, (0, auth_1.authorize)(enums_1.UserRole.merchant));
+exports.merchantOrderRouter.get('/merchant/orders', (0, asyncHandler_1.asyncHandler)(merchantOrder_controller_1.listMerchantOrders));
+exports.merchantOrderRouter.post('/merchant/orders/:id/accept', (0, asyncHandler_1.asyncHandler)(merchantOrder_controller_1.acceptMerchantOrder));
+exports.merchantOrderRouter.post('/merchant/orders/:id/reject', (0, asyncHandler_1.asyncHandler)(merchantOrder_controller_1.rejectMerchantOrder));
+exports.merchantOrderRouter.post('/merchant/orders/:id/processing', (0, asyncHandler_1.asyncHandler)(merchantOrder_controller_1.startProcessingOrder));
+exports.merchantOrderRouter.post('/merchant/orders/:id/ready', (0, asyncHandler_1.asyncHandler)(merchantOrder_controller_1.markOrderReadyForPickup));
+exports.merchantOrderRouter.post('/merchant/orders/:id/pickup', (0, asyncHandler_1.asyncHandler)(merchantOrder_controller_1.verifyOrderPickup));

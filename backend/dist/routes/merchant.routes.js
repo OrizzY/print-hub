@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.merchantRouter = void 0;
+const express_1 = require("express");
+const merchant_controller_1 = require("../controllers/merchant.controller");
+const asyncHandler_1 = require("../utils/asyncHandler");
+exports.merchantRouter = (0, express_1.Router)();
+exports.merchantRouter.get('/merchants', (0, asyncHandler_1.asyncHandler)(merchant_controller_1.listPublicMerchants));
+exports.merchantRouter.get('/merchants/:id', (0, asyncHandler_1.asyncHandler)(merchant_controller_1.getPublicMerchantById));
+exports.merchantRouter.get('/merchants/:id/products', (0, asyncHandler_1.asyncHandler)(merchant_controller_1.listMerchantPublicProducts));

@@ -1,0 +1,12 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.documentRouter = void 0;
+const express_1 = require("express");
+const enums_1 = require("../constants/enums");
+const upload_1 = require("../config/upload");
+const document_controller_1 = require("../controllers/document.controller");
+const auth_1 = require("../middlewares/auth");
+const asyncHandler_1 = require("../utils/asyncHandler");
+exports.documentRouter = (0, express_1.Router)();
+exports.documentRouter.post('/documents/upload', auth_1.authenticate, (0, auth_1.authorize)(enums_1.UserRole.customer), upload_1.uploadPdfMiddleware.single('file'), (0, asyncHandler_1.asyncHandler)(document_controller_1.uploadDocument));
+exports.documentRouter.get('/documents/:id/download', auth_1.authenticate, (0, auth_1.authorize)(enums_1.UserRole.customer, enums_1.UserRole.merchant, enums_1.UserRole.admin), (0, asyncHandler_1.asyncHandler)(document_controller_1.downloadDocument));

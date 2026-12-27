@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.reviewRouter = void 0;
+const express_1 = require("express");
+const enums_1 = require("../constants/enums");
+const review_controller_1 = require("../controllers/review.controller");
+const auth_1 = require("../middlewares/auth");
+const asyncHandler_1 = require("../utils/asyncHandler");
+exports.reviewRouter = (0, express_1.Router)();
+exports.reviewRouter.post('/orders/:id/review', auth_1.authenticate, (0, auth_1.authorize)(enums_1.UserRole.customer), (0, asyncHandler_1.asyncHandler)(review_controller_1.createOrderReview));

@@ -1,0 +1,17 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.adminRouter = void 0;
+const express_1 = require("express");
+const enums_1 = require("../constants/enums");
+const admin_controller_1 = require("../controllers/admin.controller");
+const auth_1 = require("../middlewares/auth");
+const asyncHandler_1 = require("../utils/asyncHandler");
+exports.adminRouter = (0, express_1.Router)();
+exports.adminRouter.use('/admin', auth_1.authenticate, (0, auth_1.authorize)(enums_1.UserRole.admin));
+exports.adminRouter.get('/admin/dashboard', (0, asyncHandler_1.asyncHandler)(admin_controller_1.getAdminDashboard));
+exports.adminRouter.get('/admin/merchants', (0, asyncHandler_1.asyncHandler)(admin_controller_1.listAdminMerchants));
+exports.adminRouter.post('/admin/merchants/:id/verify', (0, asyncHandler_1.asyncHandler)(admin_controller_1.verifyAdminMerchant));
+exports.adminRouter.get('/admin/orders', (0, asyncHandler_1.asyncHandler)(admin_controller_1.listAdminOrders));
+exports.adminRouter.get('/admin/escrow', (0, asyncHandler_1.asyncHandler)(admin_controller_1.getAdminEscrowOverview));
+exports.adminRouter.post('/admin/payouts/:id/process', (0, asyncHandler_1.asyncHandler)(admin_controller_1.processAdminPayout));
+exports.adminRouter.post('/admin/orders/:id/refund', (0, asyncHandler_1.asyncHandler)(admin_controller_1.refundOrderEscrow));
