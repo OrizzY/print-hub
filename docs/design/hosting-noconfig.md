@@ -1,6 +1,6 @@
 # Rencana Persiapan Hosting Backend di Noconfig — PrintHub
 
-Status: **rencana aktif** — menggantikan Render di `hosting-gratis.md` (Render meminta kartu kredit; user tidak punya). Frontend tetap di Vercel Hobby.
+Status: **ter-deploy & terverifikasi berfungsi** (frontend Vercel ↔ backend Noconfig) — menggantikan Render di `hosting-gratis.md` (Render meminta kartu kredit; user tidak punya). Frontend tetap di Vercel Hobby. Rangkaian perbaikan selama deploy tercatat sebagai Masalah 0, 0b, D-002…D-006.
 
 ## Fakta Platform (dari noconfig.app/docs & /pricing, diverifikasi 2026-12-27)
 
@@ -30,6 +30,13 @@ flowchart LR
 
 ## Masalah yang Harus Diselesaikan Sebelum Deploy
 
+### 0. `/app/package.json` tidak ditemukan (SUDAH TERJADI di deploy pertama)
+Log: `Starting: sh -c npm start (256 MB limit)` lalu `ENOENT ... open '/app/package.json'`, app exit code 254. Noconfig selalu menjalankan `npm start` di **root proyek (`/app`)** — file itu tidak ada di sana, artinya yang ter-impor ke Noconfig adalah root repo monorepo (isi `backend/package.json` ada di `/app/backend/package.json`, bukan di `/app/package.json`), atau proyek dibuat kosong.
+- **Perbaikan (wajib, sebelum hal lain):** isi root proyek Noconfig harus persis isi folder `backend/` — terverifikasi dari daftar file di editor/Terminal (`ls /app`): `package.json`, `dist/server.js`, `prisma/schema.prisma`, `src/` semuanya langsung di `/app`, bukan di subfolder. `frontend/` dan folder lain repo tidak boleh ikut.
+- **Cara termudah:** proyek Noconfig baru → salin isi `backend/` (exclude `node_modules/`, `.env` lokal, `prisma/dev.db`, `storage/`) ke root proyek. Git import repo utuh **tidak** menyelesaikan masalah ini karena tidak ada konsep subdir di Noconfig.
+- **Ditolak:** root `package.json` shim yang isinya `cd backend && npm start` — install dependency hanya terjadi di root, shim tanpa deps akan gagal di langkah berikutnya dan path `.data`/`dist` jadi rancu.
+- **Selesai bila:** log boot menampilkan `npm start` tanpa ENOENT dan aplikasi menjawab `/api/health`.
+
 ### 1. Root proyek: noconfig membaca `package.json` di root proyek
 Repo ini monorepo (`frontend/`, `backend/`, tanpa `package.json` root) — noconfig tidak punya konsep "root directory" seperti Render. **Spike dulu** (Milestone 1): coba Git import repo utuh dan lihat apa yang terdeteksi; bila gagal, salin isi `backend/` saja ke proyek noconfig baru (exclude `node_modules/`, `prisma/dev.db`, `storage/`, `.env` lokal). Risiko salinan: dua sumber kebenaran — mitigasi: proyek noconfig hanya menerima salinan dari `backend/` repo utama, tidak diedit dua arah.
 
@@ -47,11 +54,33 @@ Deploy pertama gagal: start command menjalankan build (`tsc`/`prisma generate`) 
 - Upload PDF: `PRIVATE_STORAGE_DIR` di `backend/src/config/upload.ts` sekarang `storage/private/` relatif kode → diarahkan ke `.data/storage/private` lewat env opsional `DATA_DIR` (default perilaku lama untuk lokal). **Asumsi:** perubahan kecil ini aman untuk test lokal yang ada.
 - Manfaat: data demo (akun, order, PDF hasil presentasi) bertahan melewati sleep/restart — tidak perlu seed ulang tiap deploy seperti di Render. `seedIfEmpty()` tetap jalan dan sekarang hanya mengisi DB yang benar-benar kosong.
 
+### 0b. `DATABASE_URL` tidak ditemukan (P1012) — env belum diisi
+Setelah Masalah 0 benar, error berikutnya yang muncul: `Environment variable not found: DATABASE_URL` (P1012) saat `prisma migrate deploy`. Ini bukan bug kode — variabel memang belum ada di Secrets Noconfig, dan Prisma membaca `.env` di root proyek.
+- **Perbaikan:** di tab **Secrets** Noconfig (atau file `/app/.env`), isi persis:
+  ```
+  DATABASE_URL=file:../.data/printhub.db
+  ```
+  Path relatif terhadap lokasi `prisma/schema.prisma` → file DB di `/app/.data/printhub.db`. Nilai ini wajib ada **sebelum** start command menjalankan migrate, dan folder `.data/` dibuat oleh `mkdir -p .data` di start command.
+- **Sekalian isi** (sumber tiap nilai — semua dibuat sendiri di komputer user, **tidak** dari Noconfig, dan tidak boleh dibagikan/dicommit):
+
+  | Variabel | Cara mendapat nilai | Contoh bentuk |
+  |---|---|---|
+  | `JWT_SECRET` | Generate acak lokal: `python -c "import secrets; print(secrets.token_hex(32))"` (atau `openssl rand -hex 32`) | 64 karakter hex |
+  | `PAYMENT_WEBHOOK_SECRET` | Generate acak lokal dengan cara sama, **nilai berbeda** dari JWT_SECRET. Kelak bila payment gateway sandbox dipakai, secret ini harus sama dengan yang diberitahukan ke provider | 64 karakter hex |
+  | `CORS_ORIGIN` | Salin URL frontend Vercel yang sudah live, tanpa `/` di akhir. Belum deploy frontend? sementara kosongkan/* dulu, isi setelah URL Vercel ada lalu restart backend | `https://printhub-xxx.vercel.app` |
+  | `DATABASE_URL` | Tetap persis `file:../.data/printhub.db` (bukan rahasia) | — |
+  | `NODE_ENV` | Ketik persis `production` | — |
+  | `NODE_OPTIONS` | **Jangan diisi/hapus bila ada** — terbukti membatasi heap fase build (lihat D-005) | — |
+
+  `PORT` dan `HOST` disediakan Noconfig — jangan diisi. `JWT_EXPIRES_IN` opsional (default kode `7d`).
+- **Verifikasi:** di Terminal Noconfig, `printenv DATABASE_URL` harus mengembalikan nilainya; setelah restart app, log tidak lagi menampilkan P1012 dan migrate selesai sebelum `PrintHub API berjalan di:`.
+- **Catatan:** jangan commit `.env` yang berisi nilai asli ke repo — di Noconfig nilai hanya hidup di Secrets/`.env` proyek (remix tidak ikut membawanya).
+
 ## Strategi Mengatasi Batas 256 MB (Runtime)
 
 Perkiraan kasar Express + Prisma/SQLite: RSS umumnya jauh di bawah 256 MB untuk beban demo — yang berbahaya adalah lonjakan. Pagarnya:
 
-1. **Heap Node dibatasi**: `NODE_OPTIONS=--max-old-space-size=192` di env noconfig — sisakan ~64 MB untuk buffer native (Prisma engine, multer). (Nilai final dari spike: ukur, jangan nebaks.)
+1. **Heap Node TIDAK dibatasi manual** — `NODE_OPTIONS=--max-old-space-size=192` terbukti membuat `tsc` OOM saat build karena env diwarisi proses build (D-005, dicabut). Limit kontainer 256 MB sudah menjadi pagar runtime; fase build memakai allowance 1 GB.
 2. **Satu proses saja** — tidak ada cluster/worker; Prisma `connection_limit=1` untuk SQLite bila perlu (tambah di `DATABASE_URL` hanya bila spike menunjukkan masalah).
 3. **PDF tetap `diskStorage`** (sudah benar di `config/upload.ts`) — file 20 MB tidak pernah masuk RAM. Pertahankan batas 20 MB, atau turunkan ke 10 MB untuk demo bila storage 1 GB terasa sempit. **Dilarang** mengganti ke `memoryStorage`.
 4. **Tidak ada build saat runtime** (lihat Masalah 2 — terbukti OOM, bukan sekadar risiko) dan tidak ada dependency baru yang berat (hindari `sharp`, puppeteer, dsb.). Satu-satunya proses berat yang tersisa di start command adalah `prisma migrate deploy` (sekali per boot, bukan per request).
@@ -67,13 +96,14 @@ Perkiraan kasar Express + Prisma/SQLite: RSS umumnya jauh di bawah 256 MB untuk 
 - URL backend: `https://<proyek>.noconfig.online`.
 
 ### Frontend — Vercel (tidak berubah dari hosting-gratis.md)
-- `VITE_API_URL` = URL noconfig backend (tanpa `/api` di akhir).
+- `VITE_API_URL` = URL noconfig backend **diakhiri `/api`** (untuk PrintHub: `https://print-hub.noconfig.online/api`) — semua path di `apiRequest(...)` tidak membawa awalan `/api`, jadi tanpa akhiran itu request jatuh ke catch-all 404 backend.
 - Setelah URL Vercel final: isi `CORS_ORIGIN` di Secrets noconfig, redeploy/restart backend.
 
 ### Urutan
 1. Milestone 1 (spike): proyek noconfig kosong dari salinan `backend/`, pastikan terdeteksi sebagai Node app dan `/api/health` menjawab. Catat: apakah build jalan, dan berapa RSS idle.
 2. Terapkan Masalah 2 & 3 sesuai hasil spike, deploy, smoke test login `budi@student.ac.id` / `password123`.
 3. Set `VITE_API_URL` di Vercel ke URL noconfig, redeploy frontend.
+   - **Catatan:** membuka URL root backend (`https://<proyek>.noconfig.online/`) akan menampilkan `{"status":"error","message":"Endpoint tidak ditemukan."}` — itu **respons normal** catch-all 404 di `backend/src/app.ts`, bukan error deploy, dan justru membuktikan server hidup. Backend ini API-only (tidak menyajikan halaman). Verifikasi yang benar: buka `https://<proyek>.noconfig.online/api/health` → harus `{"status":"success", …}`.
 4. Set `CORS_ORIGIN`, restart backend, smoke test alur lengkap dari Vercel.
 
 ## Risiko yang Diterima (sadar) & Risiko Sisa
@@ -88,7 +118,7 @@ Perkiraan kasar Express + Prisma/SQLite: RSS umumnya jauh di bawah 256 MB untuk 
 ## Milestone (untuk Build agent — setelah spike membuktikan Masalah 1–2)
 
 ### M1 — Spike deteksi & start command tanpa build (S)
-- **Tugas:** buat proyek noconfig dari salinan `backend/` **yang sudah berisi `dist/` ter-commit dan `prisma` di dependencies**; start command persis kontrak di Masalah 2 (tanpa `tsc`/`prisma generate`); catat di log: mode deteksi, RSS idle & saat `/api/health`, dan apakah `migrate deploy` muat di 256 MB.
+- **Tugas:** buat proyek noconfig dari salinan `backend/` **yang sudah berisi `dist/` ter-commit dan `prisma` di dependencies**; pertama verifikasi Masalah 0 (`ls /app` — `package.json` di root, bukan di `backend/`); start command persis kontrak di Masalah 2 (tanpa `tsc`/`prisma generate`); catat di log: mode deteksi, RSS idle & saat `/api/health`, dan apakah `migrate deploy` muat di 256 MB.
 - **Selesai bila:** URL noconfig menjawab `/api/health` **tanpa OOM**; temuan dicatat di `decisions.md`. **Dependensi:** tidak ada. **Risiko:** deteksi root gagal → fallback salinan subfolder; migrate ikut OOM → fallback DB termigrasi ter-commit (Masalah 2).
 
 ### M2 — Persistensi `.data/` (S)

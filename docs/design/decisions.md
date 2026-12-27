@@ -12,6 +12,25 @@
 - **Alasan:** allowance 1 GB hanya untuk install/build package, tidak untuk start command.
 - **Konsekuensi:** risiko `dist/` basi bila lupa build sebelum push (mitigasi: checklist + smoke test). Fallback bila `migrate deploy` ikut OOM: commit DB SQLite termigrasi (`backend/.data/printhub.db`), start tinggal `node dist/server.js`.
 
+## D-003: Root proyek Noconfig = isi folder `backend/`, bukan repo monorepo
+- **Keputusan:** Proyek Noconfig diisi salinan isi `backend/` persis di root `/app` (`package.json`, `dist/`, `prisma/`, `src/`), karena Noconfig menjalankan `npm start` di root proyek tanpa konsep subdir.
+- **Alternatif ditolak:** Git import repo utuh (terbukti gagal: `ENOENT /app/package.json`, exit 254) dan root `package.json` shim `cd backend` (install deps hanya di root; path `dist`/`.data` rancu).
+- **Konsekuensi:** salinan `backend/` di Noconfig adalah turunan dari repo utama — jangan edit dua arah; perbarui salinan dari `backend/` repo. Diperbarui per **Masalah 0** di `hosting-noconfig.md`.
+
+## D-004: `DATABASE_URL` wajib di Secrets sebelum migrate pertama
+- **Keputusan:** `DATABASE_URL=file:../.data/printhub.db` diisi di tab Secrets/`.env` Noconfig sebagai bagian dari checklist deploy (bersama `JWT_SECRET` dll.), karena error P1012 membuktikan Prisma menolak jalan tanpanya.
+- **Konsekuensi:** urutan deploy tidak berubah — Secrets diisi dulu, baru restart app. Rincian: **Masalah 0b** di `hosting-noconfig.md`.
+
+## D-005: `NODE_OPTIONS=--max-old-space-size=192` DICABUT — penyebab OOM saat build
+- **Keputusan:** Hapus `NODE_OPTIONS` dari Secrets Noconfig. Bukti log deploy: `Building (npm run build)… heap limit …191.8 MB → FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory` — angka ~192 MB persis sama dengan nilai `NODE_OPTIONS` yang disarankan sebelumnya. Environment variable itu diwarisi proses build, jadi `tsc` kehabisan heap di fase yang seharusnya punya allowance 1 GB.
+- **Alternatif ditolak:** menaikkan angka (mis. 512/768) — tetap mengotak-atik heap global; perlindungan runtime tidak perlu karena limit kontainer 256 MB sudah membunuh proses yang lewat batas.
+- **Konsekuensi:** FATAL ERROR ini **bukan bug kode aplikasi** dan bukan bukti `tsc` tidak muat di Noconfig — setelah variabel dihapus, build boleh memakai allowance 1 GB fase build. Catatan: D-002 (build di luar Noconfig, `dist/` ter-commit) tetap berlaku sebagai jalur utama; bila build di Noconfig tetap dijalankan, ia harus tanpa `NODE_OPTIONS`.
+
+## D-006: `VITE_API_URL` wajib diakhiri `/api` (koreksi atas instruksi sebelumnya)
+- **Keputusan:** Nilai `VITE_API_URL` di Vercel adalah `https://print-hub.noconfig.online/api`. Instruksi lama "tanpa `/api` di akhir" **dicabut — itu keliru**.
+- **Alasan:** Bukti dari bundle produksi (`const $0 = "https://print-hub.noconfig.online"`, `fetch(`${$0}${s}`)`) dan source: semua pemanggilan memakai path tanpa awalan (`apiRequest('/merchant/products')`, `'/orders'`, …), sedangkan fallback lokal di `frontend/src/api/client.ts` adalah `'/api'` dan proxy dev di `vite.config.ts` meneruskan `/api` ke backend. Backend memasang semua router di bawah `/api` (`backend/src/app.ts`), jadi base URL harus menyertakan `/api`.
+- **Konsekuensi:** Tanpa akhiran `/api`, halaman merchant (dan semua halaman berdasar `apiRequest`) menerima catch-all 404 backend. Setelah memperbaiki env, **Redeploy Vercel tanpa build cache** wajib agar bundle baru menanam nilai ini.
+
 ## D-003: Hasil spike M1 lokal (2026-12-28) — muat 256 MB, deploy Noconfig menunggu sesi user
 - **Diukur lokal** (bukan di Noconfig — belum ada akses akun/sesi dari agent): `npm run build` sukses, `npm test` 21/21 hijau; start kontrak `mkdir -p .data && npx prisma migrate deploy && node dist/server.js` jalan; `/api/health` menjawab sukses.
 - **RSS terukur:** server idle & setelah 5× `/api/health` = **94 MB**; `prisma migrate deploy` peak (termasuk wrapper `npx`) = **179 MB** — di bawah limit runtime 256 MB, tanpa OOM. `NODE_OPTIONS=--max-old-space-size=192` dipakai saat pengukuran server.
