@@ -24,6 +24,7 @@ export function Navbar() {
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Link
           to="/"
+          aria-label="PrintHub"
           onClick={closeMenu}
           className="display flex items-center gap-2 text-2xl font-extrabold"
         >
@@ -32,7 +33,7 @@ export function Navbar() {
             <circle cx="12" cy="12" r="2.5" fill="var(--color-indigo-600)" stroke="none" />
             <path d="M12 1v22M1 12h22" strokeWidth={1.25} />
           </svg>
-          PrintHub
+          <span className="flex items-center"><span className="text-black">Print</span><span className="rounded-md bg-orange-500 px-1.5 py-0.5 text-black">Hub</span></span>
         </Link>
 
         {/* Tombol menu hamburger untuk layar mobile */}
