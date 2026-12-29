@@ -74,4 +74,95 @@ describe('CheckoutPage', () => {
     expect(screen.getByTestId('estimated-admin-fee')).toHaveTextContent('2.000');
     expect(screen.getByTestId('estimated-total')).toHaveTextContent('42.000');
   });
+
+  it('hanya satu request upload untuk file yang sama meski tombol ditekan berkali-kali', async () => {
+    const merchantBody = {
+      status: 'success',
+      data: {
+        id: 1,
+        storeName: 'Print Cepat Kampus',
+        address: 'Jl. Pendidikan No. 12',
+        phone: '0813',
+        operatingHours: '08.00-21.00',
+        isOpen: true,
+        status: 'active',
+        activeProductCount: 1,
+        startingPrice: 500,
+        averageRating: 5,
+        reviewCount: 1,
+        products: [
+          {
+            id: 10,
+            merchantId: 1,
+            categoryId: 1,
+            name: 'Print Hitam Putih A4',
+            description: 'HVS 75gsm',
+            price: 500,
+            estDuration: '20 menit',
+            requiresDocument: true,
+            status: 'active',
+          },
+        ],
+        reviews: [],
+      },
+    };
+    let uploadCalls = 0;
+    const urlOf = (input: unknown) =>
+      typeof input === 'string' ? input : ((input as Request)?.url ?? String(input));
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = urlOf(input);
+      if (url.includes('/documents/upload')) {
+        uploadCalls += 1;
+        return new Response(
+          JSON.stringify({ status: 'success', data: { id: uploadCalls, file_name: 'dokumen.pdf' } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify(merchantBody), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/checkout/1?productId=10']}>
+        <Routes>
+          <Route path="/checkout/:merchantId" element={<CheckoutPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Toko tujuan: Print Cepat Kampus/i)).toBeInTheDocument();
+    });
+
+    const input = document.getElementById('pdf-file') as HTMLInputElement;
+    const pdf = new File(['%PDF-1.4 isi'], 'dokumen.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [pdf] } });
+    expect(screen.getByText(/dokumen\.pdf/)).toBeInTheDocument();
+
+    const uploadBtn = screen.getByRole('button', { name: /Unggah PDF/i });
+    fireEvent.click(uploadBtn);
+    await waitFor(() => {
+      expect(screen.getByText(/✓ Terunggah: dokumen\.pdf/i)).toBeInTheDocument();
+    });
+
+    const doneBtn = screen.getByRole('button', { name: /Sudah Terunggah/i });
+    expect(doneBtn).toBeDisabled();
+    fireEvent.click(doneBtn);
+    fireEvent.click(doneBtn);
+    expect(uploadCalls).toBe(1);
+    expect(
+      fetchMock.mock.calls.filter((c) => urlOf(c[0]).includes('/documents/upload'))
+    ).toHaveLength(1);
+
+    const pdf2 = new File(['%PDF-1.4 baru'], 'dokumen-baru.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [pdf2] } });
+    const uploadBtn2 = screen.getByRole('button', { name: /Unggah PDF/i });
+    expect(uploadBtn2).not.toBeDisabled();
+    fireEvent.click(uploadBtn2);
+    await waitFor(() => {
+      expect(uploadCalls).toBe(2);
+    });
+  });
 });

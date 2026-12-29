@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../../api/client';
 import type { MerchantDetail } from '../../api/types';
@@ -38,7 +38,10 @@ export function CheckoutPage() {
   const [notes, setNotes] = useState(initialDraft?.notes ?? '');
 
   const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState('');
+  const pdfInputRef = useRef<HTMLInputElement>(null);
   const [uploadedDoc, setUploadedDoc] = useState<{ id: number; file_name: string } | null>(null);
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -89,11 +92,15 @@ export function CheckoutPage() {
     : 0;
   const priceBreakdown = calculateOrderBreakdown(estimatedSubtotal);
 
+  const alreadyUploaded = Boolean(pdfFile && uploadedDoc && uploadedFile === pdfFile);
+
   async function handleUploadPdf() {
     if (!pdfFile) {
       setError('Pilih file PDF terlebih dahulu.');
       return;
     }
+    // Pagar anti-upload berulang: file yang sama tidak diunggah dua kali.
+    if (uploading || (uploadedDoc && uploadedFile === pdfFile)) return;
     setError('');
     setUploading(true);
     try {
@@ -106,6 +113,7 @@ export function CheckoutPage() {
         body: formData,
       });
       setUploadedDoc(res.data ?? null);
+      setUploadedFile(pdfFile);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengunggah file PDF.');
     } finally {
@@ -208,35 +216,96 @@ export function CheckoutPage() {
             </select>
           </div>
 
-          <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4">
-            <label htmlFor="pdf-file" className="block text-sm font-semibold text-slate-800">
-              Unggah File PDF (Private Storage)
-            </label>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Format wajib .pdf (maks. 20 MB). Toko akan memeriksa file ini sebelum menyetujui.
-            </p>
-            <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="rounded-lg border-2 border-dashed border-indigo-300 bg-indigo-50/50 p-6 text-center focus-within:ring-2 focus-within:ring-indigo-500 focus-within:ring-offset-2">
+            <label htmlFor="pdf-file" className="block cursor-pointer">
+              <svg
+                aria-hidden="true"
+                className="mx-auto h-10 w-10 text-indigo-500"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.75}
+              >
+                <path d="M12 16V4m0 0 4 4m-4-4L8 8" />
+                <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+              </svg>
+              <span className="mt-2 block text-base font-semibold text-slate-800">
+                Pilih File PDF
+              </span>
+              <span className="mt-1 block text-xs text-slate-500">
+                Format wajib .pdf (maks. 20 MB). Toko akan memeriksa file ini sebelum menyetujui.
+              </span>
+              <span className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700">
+                Pilih File
+              </span>
               <input
+                ref={pdfInputRef}
                 id="pdf-file"
                 type="file"
                 accept="application/pdf,.pdf"
                 onChange={(e) => {
-                  setPdfFile(e.target.files?.[0] ?? null);
+                  const file = e.target.files?.[0] ?? null;
                   setUploadedDoc(null);
+                  setUploadedFile(null);
+                  setFileError('');
+                  if (file && file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+                    setPdfFile(null);
+                    setFileError('File bukan PDF. Pilih file berformat .pdf.');
+                    return;
+                  }
+                  if (file && file.size > 20 * 1024 * 1024) {
+                    setPdfFile(null);
+                    setFileError('Ukuran file melebihi 20 MB. Pilih file PDF yang lebih kecil.');
+                    return;
+                  }
+                  setPdfFile(file);
                 }}
-                className="w-full max-w-full text-xs text-slate-600 sm:w-auto sm:text-sm"
+                className="sr-only"
               />
+            </label>
+
+            {fileError && (
+              <p role="alert" className="mt-3 text-sm font-medium text-rose-700">
+                {fileError}
+              </p>
+            )}
+
+            {pdfFile && !uploadedDoc && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-sm text-slate-700">
+                <span className="font-medium">
+                  {pdfFile.name} ({(pdfFile.size / (1024 * 1024)).toFixed(2)} MB)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPdfFile(null);
+                    setUploadedFile(null);
+                    setFileError('');
+                    if (pdfInputRef.current) pdfInputRef.current.value = '';
+                  }}
+                  className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 sm:min-h-0"
+                >
+                  Hapus / Ganti File
+                </button>
+              </div>
+            )}
+
+            <div className="mt-4">
               <button
                 type="button"
-                disabled={!pdfFile || uploading}
+                disabled={!pdfFile || uploading || alreadyUploaded}
                 onClick={handleUploadPdf}
-                className="w-full shrink-0 rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-900 disabled:opacity-50 sm:w-auto sm:py-1.5"
+                className="min-h-11 w-full shrink-0 rounded-lg bg-slate-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
-                {uploading ? 'Mengunggah...' : 'Unggah PDF'}
+                {uploading ? 'Mengunggah...' : alreadyUploaded ? 'Sudah Terunggah ✓' : 'Unggah PDF'}
               </button>
+              {!pdfFile && !fileError && (
+                <p className="mt-2 text-xs text-slate-500">Pilih file terlebih dahulu</p>
+              )}
             </div>
+
             {uploadedDoc && (
-              <p className="mt-2 text-xs font-medium text-emerald-700">
+              <p className="mt-3 text-sm font-medium text-emerald-700">
                 ✓ Terunggah: {uploadedDoc.file_name} (ID #{uploadedDoc.id})
               </p>
             )}
